@@ -156,7 +156,8 @@ const TELAS = {
     const s = saldos(), ids = Object.keys(s).filter((p) => s[p] || pessoas().some((x) => x.id === p)).sort((a, b) => s[b] - s[a]), mx = Math.max(1, ...ids.map((p) => Math.abs(s[p]))), t = C.simplificar(s), m = souEu(), cat = {}, cota = {};
     for (const g of doTipo('gasto')) { const f = C.fechar(g); if (f.erro) continue; const k = CAT[g.cat] ? g.cat : 'outros'; cat[k] = (cat[k] || 0) + f.base; for (const p in f.partes) cota[p] = (cota[p] || 0) + f.partes[p]; }
     if (!doTipo('gasto').length && !t.length) return '<p class="vazio">Lance o primeiro gasto para ver quem paga quem.</p>';
-    return `<h2>Quem paga quem</h2>` + (t.length ? t.sort((a, b) => (b.de === m) - (a.de === m) || (b.para === m) - (a.para === m)).map((x) => `<div class="paga"><p><b>${esc(nome(x.de))}</b> paga <b>${C.brl(x.v)}</b> para <b>${esc(nome(x.para))}</b></p><div><button class="bt p" data-a="acertar" data-de="${x.de}" data-para="${x.para}" data-v="${x.v}">Marcar como pago</button>${regs.get(x.para)?.pix ? `<button class="bt b2 p" data-a="copiapix" data-p="${x.para}">Copiar Pix</button>` : ''}</div></div>`).join('') : '<p class="s">Tudo acertado, ninguém deve nada.</p>')
+    return `<h2>Quem paga quem</h2>` + (t.length ? '<p class="s">Conta simplificada, com menos pagamentos.</p>' + t.sort((a, b) => (b.de === m) - (a.de === m) || (b.para === m) - (a.para === m)).map((x) => `<div class="paga"><p><b>${esc(nome(x.de))}</b> paga <b>${C.brl(x.v)}</b> para <b>${esc(nome(x.para))}</b></p><div><button class="bt p" data-a="acertar" data-de="${x.de}" data-para="${x.para}" data-v="${x.v}">Marcar como pago</button>${regs.get(x.para)?.pix ? `<button class="bt b2 p" data-a="copiapix" data-p="${x.para}">Copiar Pix</button>` : ''}</div></div>`).join('') : '<p class="s">Tudo acertado, ninguém deve nada.</p>')
+      + '<div class="dois" style="margin-top:14px"><button class="bt b2" data-a="semsimplificar">Sem simplificar</button><button class="bt b2" data-a="extrato">Ver extrato</button></div>'
       + `<h2>Saldo de cada um</h2>` + ids.map((p) => `<div class="barra"><span>${esc(nome(p))}</span><div class="tr">${s[p] ? `<i ${s[p] < 0 ? 'class="n"' : ''} style="width:${Math.max(1.5, (Math.abs(s[p]) / mx) * 50)}%"></i>` : ''}</div><b class="${s[p] > 0 ? 'pos' : s[p] < 0 ? 'neg' : ''}">${s[p] > 0 ? '+' : s[p] < 0 ? '−' : ''}${C.brl(Math.abs(s[p]))}</b></div>`).join('')
       + '<h2>Quanto cada um gastou</h2>' + barras(cota, nome) + '<h2>Para onde foi</h2>' + barras(cat, (k) => CAT[k][0]) + '<button class="bt b2" data-a="copiaresumo" style="margin-top:22px">Copiar resumo para o WhatsApp</button>';
   },
@@ -264,6 +265,25 @@ function telaTurma() {
 function telaPessoa(p) {
   folha('pessoa', p ? 'Editar pessoa' : 'Adicionar pessoa', `<label class="r" for="p-nome">Nome</label><input id="p-nome" maxlength="40" autocomplete="off" value="${esc(p?.nome || '')}"><label class="r" for="p-pix">Chave Pix, se quiser</label><input id="p-pix" maxlength="80" autocomplete="off" value="${esc(p?.pix || '')}"><p class="s" style="margin-top:6px">A turma toda vê a chave.</p><p class="erro" id="p-erro" role="status"></p><button class="bt" data-a="salvapessoa" data-p="${p?.id || ''}">Salvar</button>${p ? `<button class="bt b2 ap" data-a="tirapessoa" data-p="${p.id}">Tirar da viagem</button>` : ''}`);
 }
+// Conferência: as dívidas uma a uma, e todos os lançamentos com a parte de cada pessoa. Só leitura.
+const porDia = (a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : b.u - a.u), deu = (r) => Object.keys(r.pagou).map(nome).join(' e ');
+function telaDiretas() {
+  const m = souEu(), l = C.abertas(doTipo('gasto'), doTipo('acerto')).sort((a, b) => nome(a.de).localeCompare(nome(b.de), 'pt-BR') || b.v - a.v), meu = (x) => x.de === m || x.para === m;
+  const item = (i) => { const r = regs.get(i.id), ac = r.t === 'acerto'; return `<div class="pes"><label>${ac ? `${esc(nome(r.de))} pagou ${esc(nome(r.para))}` : esc(r.desc)}<small>${diaTxt(r.data)}${ac ? '' : ` · pago por ${esc(deu(r))}`}</small></label><output>${i.v < 0 ? '−' : ''}${C.brl(Math.abs(i.v))}</output></div>`; };
+  const uma = (x) => `<details class="deve"><summary><span><b>${esc(nome(x.de))}</b> deve para <b>${esc(nome(x.para))}</b></span><b>${C.brl(x.v)}</b></summary>${x.itens.map((i) => [regs.get(i.id), i]).sort((a, b) => porDia(a[0], b[0])).map(([, i]) => item(i)).join('')}</details>`;
+  const bloco = (t, q) => (q.length ? `<h2>${t}</h2>${q.map(uma).join('')}` : ''), zero = Object.values(saldos()).every((v) => !v);
+  folha('diretas', 'Sem simplificar', `<p class="s">Cada um deve para quem pagou por ele. São mais pagamentos, e o saldo de cada pessoa é o mesmo. Toque em uma linha para ver de onde veio.</p>${l.length ? (zero ? '<p class="s" style="margin-top:8px">Os saldos estão zerados: estas dívidas se cancelam entre si.</p>' : '') + bloco('Com você', l.filter(meu)) + bloco(l.some(meu) ? 'Entre os outros' : 'Quem deve para quem', l.filter((x) => !meu(x))) : '<p class="vazio">Tudo acertado, ninguém deve nada.</p>'}`, '', true);
+}
+function telaExtrato() {
+  const gs = doTipo('gasto'), as = doTipo('acerto'), tot = gs.reduce((a, g) => a + (C.fechar(g).base || 0), 0); let dia = '';
+  const grade = (o) => `<div class="cotas">${Object.entries(o).sort((a, b) => nome(a[0]).localeCompare(nome(b[0]), 'pt-BR')).map(([p, v]) => `<span><i>${esc(nome(p))}</i>${C.brl(v)}</span>`).join('')}</div>`;
+  const quem = (r) => (r.por ? ` · lançado ou editado por ${esc(nome(r.por))}` : '') + marca(r);
+  folha('extrato', 'Extrato', `<p class="s">${qtos(gs.length, 'gasto', 'gastos')}, total de ${C.brl(tot)}. ${as.length ? qtos(as.length, 'pagamento', 'pagamentos') + ' entre vocês.' : 'Nenhum pagamento entre vocês ainda.'}</p>` + [...gs, ...as].sort(porDia).map((r) => {
+    let cab = ''; if (r.data !== dia) { dia = r.data; cab = `<h3 class="dia s">${diaTxt(dia)}</h3>`; }
+    if (r.t === 'acerto') return cab + `<div class="ext"><p><b>${esc(nome(r.de))} pagou ${esc(nome(r.para))}</b><b>${C.brl(r.v)}</b></p><small>Acerto de contas${quem(r)}</small></div>`;
+    const f = C.fechar(r); return cab + `<div class="ext"><p><b>${esc(r.desc)}</b><b>${C.brl(f.base ?? r.total)}</b></p><small>${Object.keys(r.pagou).length > 1 ? 'Mais de uma pessoa pagou' : `Pago por ${esc(deu(r))}`}${quem(r)}</small>${f.erro ? '<small>Com erro, fica fora da conta.</small>' : (Object.keys(f.pagou).length > 1 ? '<h4>Quem pagou</h4>' + grade(f.pagou) : '') + '<h4>Quanto coube a cada um</h4>' + grade(f.partes)}</div>`;
+  }).join(''), '', true);
+}
 function resumoTxt() {
   const t = C.simplificar(saldos()), tot = doTipo('gasto').reduce((a, g) => a + (C.fechar(g).base || 0), 0);
   return `*${TITULO}*\nTotal: ${C.brl(tot)}\n\n` + (t.length ? t.map((x) => `${nome(x.de)} paga ${C.brl(x.v)} para ${nome(x.para)}${regs.get(x.para)?.pix ? ' (Pix: ' + regs.get(x.para).pix + ')' : ''}`).join('\n') : 'Tudo acertado, ninguém deve nada.');
@@ -307,6 +327,7 @@ const A = {
   apagar: (d) => { const a = { ...regs.get(d.id) }; fechar(); gravar({ ...a, x: 1 }); avisar('Apagado', () => gravar(a)); },
   acertar: (d) => telaAcerto({ de: d.de, para: d.para, v: +d.v }), veracerto: (d) => telaAcerto(regs.get(d.id)),
   salvaacerto: (d) => { const de = $('a-de').value, para = $('a-para').value, v = C.lerValor($('a-v').value); if (de === para || !v) { $('a-erro').textContent = v ? 'Escolha duas pessoas diferentes.' : 'Digite o valor.'; return; } const data = regs.get(d.id)?.data || hoje(); fechar(); dizSalvo(gravar({ id: d.id || novoId(), t: 'acerto', de, para, v, data }), 'Pagamento anotado'); },
+  semsimplificar: telaDiretas, extrato: telaExtrato,
   copiapix: (d) => copiar(regs.get(d.p).pix, 'Pix de ' + nome(d.p) + ' copiado'), copiaresumo: () => copiar(resumoTxt(), 'Resumo copiado. Cole no grupo.'),
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b.dataset); else if (e.target === F && tipoFolha !== 'gasto') fechar(); });
@@ -319,7 +340,7 @@ document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target
 // ---------- começo ----------
 addEventListener('hashchange', () => location.reload());
 // Guarda a página no celular para o app abrir também sem internet. Se sair versão nova, troca sozinho quando não há nada aberto.
-let trocar = false; const trocaJa = () => { if (trocar && !F.open && document.activeElement?.id !== 'busca') { trocar = false; location.reload(); } };
+let trocar = false; const trocaJa = () => { if (trocar && !F.open && !(semDisco && pend.size) && document.activeElement?.id !== 'busca') { trocar = false; location.reload(); } };
 if (!PREVIA && 'serviceWorker' in navigator) {
   const sw = navigator.serviceWorker, tinha = !!sw.controller; let reg = null; sw.register('sw.js').then((r) => { reg = r; }).catch(() => {});
   sw.addEventListener('controllerchange', () => { if (tinha) { trocar = true; trocaJa(); } });

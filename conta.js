@@ -117,18 +117,29 @@
     return t;
   }
 
-  // Sem simplificar: cada um deve a quem de fato pagou por ele.
-  function diretas(gastos, acertos) {
-    const m = {};
-    const deve = (a, b, v) => { const [x, y, k] = a < b ? [a, b, 1] : [b, a, -1]; const id = x + '|' + y; m[id] = (m[id] || 0) + k * v; };
-    for (const g of gastos) {
-      const f = fechar(g);
-      if (f.erro) continue;
-      for (const x of simplificar(saldos([g], []))) deve(x.de, x.para, x.v);
+  // Sem simplificar: cada um deve a quem de fato pagou por ele. Cada dívida diz de quais lançamentos veio.
+  function abertas(gastos, acertos) {
+    const m = new Map(), ch = (a, b) => (a < b ? a + '|' + b : b + '|' + a), sinal = (a, b) => (a < b ? 1 : -1);
+    const quanto = (a, b) => (m.get(ch(a, b))?.v || 0) * sinal(a, b); // positivo: a deve a b
+    const deve = (a, b, v, id) => { const k = ch(a, b), d = m.get(k) || { v: 0, itens: [] }, x = v * sinal(a, b); d.v += x; d.itens.push({ id, v: x }); m.set(k, d); };
+    for (const g of gastos) if (!fechar(g).erro) for (const x of simplificar(saldos([g], []))) deve(x.de, x.para, x.v, g.id);
+    // Um pagamento abate a dívida direta. Se foi pela conta simplificada, para alguém a quem a pessoa não devia direto,
+    // abate pelo caminho (A deve a B, que deve a C: A paga C e as duas dívidas somem). O que sobrar vira crédito de quem pagou.
+    const ordem = [...acertos].sort((a, b) => ((a.data || '') + '|' + a.id < (b.data || '') + '|' + b.id ? -1 : 1));
+    for (const a of ordem) {
+      let falta = a.v; const gente = [...new Set([...m.keys()].flatMap((k) => k.split('|')))].sort();
+      while (falta > 0) {
+        const veio = { [a.de]: '' }, fila = [a.de];
+        while (fila.length && !(a.para in veio)) { const p = fila.shift(); for (const q of gente) if (q !== p && !(q in veio) && quanto(p, q) > 0) { veio[q] = p; fila.push(q); } }
+        if (!(a.para in veio)) break;
+        const passos = []; for (let q = a.para; q !== a.de; q = veio[q]) passos.push([veio[q], q]);
+        const v = Math.min(falta, ...passos.map(([p, q]) => quanto(p, q))); for (const [p, q] of passos) deve(p, q, -v, a.id); falta -= v;
+      }
+      if (falta) deve(a.para, a.de, falta, a.id);
     }
-    for (const a of acertos) deve(a.para, a.de, a.v);
-    return Object.entries(m).filter(([, v]) => v).map(([k, v]) => { const [x, y] = k.split('|'); return v > 0 ? { de: x, para: y, v } : { de: y, para: x, v: -v }; });
+    return [...m].filter(([, d]) => d.v).map(([k, d]) => { const [x, y] = k.split('|'), s = d.v > 0 ? 1 : -1; return { de: s > 0 ? x : y, para: s > 0 ? y : x, v: d.v * s, itens: d.itens.map((i) => ({ id: i.id, v: i.v * s })) }; });
   }
+  const diretas = (gastos, acertos) => abertas(gastos, acertos).map(({ de, para, v }) => ({ de, para, v }));
 
   // ---- registros que viajam entre aparelhos ----
   const ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -169,6 +180,6 @@
   const categoria = (desc) => (DICAS.find(([, r]) => r.test(plano(desc))) || ['outros'])[0];
 
   const plano = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const api = { soma, lerValor, brl, numero, repartir, dividir, fechar, saldos, simplificar, diretas, limpar, receber, categoria, plano };
+  const api = { soma, lerValor, brl, numero, repartir, dividir, fechar, saldos, simplificar, abertas, diretas, limpar, receber, categoria, plano };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.Conta = api;
 })(typeof self !== 'undefined' ? self : this);
