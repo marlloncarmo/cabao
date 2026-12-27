@@ -179,7 +179,41 @@
   const DICAS = [['bebida', /\b(bar\b|barzinho|cervej|chop|drink|bebida|caipi|vinho|gelo|agua|refri|balada)/], ['mercado', /\b(mercad|supermerc|padaria|hortifruti|carne|churrasc|compras)/], ['hospedagem', /\b(hotel|pousada|airbnb|casa|aluguel|hosped|diaria|chale|hostel)/], ['transporte', /\b(uber|99|taxi|gasolina|combust|pedagio|estaciona|onibus|passagem|aviao|voo|carro|barca|balsa|alcool)/], ['passeio', /\b(passeio|ingresso|entrada|show|parque|trilha|museu|mergulho|barco|tour|festa)/], ['comida', /\b(almoco|janta|jantar|cafe|lanche|pizza|hamburg|restaurante|comida|sorvete|acai|ifood|pastel|marmita|peixe)/]];
   const categoria = (desc) => (DICAS.find(([, r]) => r.test(plano(desc))) || ['outros'])[0];
 
+  // ---- notificações: o texto do sininho e do aviso no celular é o mesmo ----
+  const parteDe = (r, p) => { const f = r && !r.x && r.t === 'gasto' ? fechar(r) : { erro: 1 }; return f.erro ? [0, 0] : [f.partes[p] || 0, f.pagou[p] || 0]; };
+  // tipo: 'novo', 'mudou' ou 'apagou'. Devolve null quando não é da conta dessa pessoa, ou quando foi ela mesma que lançou.
+  function aviso(r, tipo, eu, nome) {
+    if (!r || !eu || r.por === eu) return null; const quem = nome(r.por), oque = !r.desc || r.desc === 'Gasto' ? 'um gasto' : r.desc;
+    if (r.t === 'acerto') {
+      if (r.de !== eu && r.para !== eu) return null; const v = brl(r.v), linha = r.para === eu ? `${nome(r.de)} para você` : `você para ${nome(r.para)}`;
+      if (tipo === 'apagou') return { titulo: `${quem} apagou um pagamento`, corpo: `${v}, ${linha}` };
+      if (tipo === 'mudou') return { titulo: `${quem} mudou um pagamento`, corpo: `Agora: ${v}, ${linha}` };
+      return r.para === eu ? { titulo: `${nome(r.de)} pagou você`, corpo: `${v} no acerto de contas` } : { titulo: `${quem} anotou seu pagamento`, corpo: `${v} para ${nome(r.para)}` };
+    }
+    if (r.t !== 'gasto') return null; const [parte, pagou] = parteDe({ ...r, x: 0 }, eu); if (!parte && !pagou) return null;
+    if (tipo === 'apagou') return { titulo: `${quem} apagou ${oque}`, corpo: parte ? `Sua parte era ${brl(parte)}` : `Você tinha pago ${brl(pagou)}` };
+    const corpo = pagou ? `Você pagou ${brl(pagou)}${parte ? `, sua parte é ${brl(parte)}` : ''}` : `Sua parte: ${brl(parte)}`;
+    return { titulo: tipo === 'mudou' ? `${quem} mudou ${oque}` : pagou ? `${quem} lançou ${oque}` : `${quem} dividiu ${oque} com você`, corpo };
+  }
+  // O que o servidor avisa ao comparar como estava antes e como ficou. Mudança que não mexe com a pessoa não avisa.
+  function mudanca(r, antes, eu, nome) {
+    if (!r || r.por === eu) return null; if (!antes || antes.x) return r.x ? null : aviso(r, 'novo', eu, nome);
+    if (r.x) return aviso({ ...antes, por: r.por }, 'apagou', eu, nome);
+    if (r.t === 'acerto') return [r.de, r.para, r.v].join() === [antes.de, antes.para, antes.v].join() ? null : aviso(r, 'mudou', eu, nome);
+    if (r.t !== 'gasto') return null; const a = parteDe(antes, eu), b = parteDe(r, eu); if (a.join() === b.join()) return null;
+    if (!a[0] && !a[1]) return aviso(r, 'novo', eu, nome); if (!b[0] && !b[1]) return { titulo: `${nome(r.por)} tirou você de ${r.desc || 'um gasto'}`, corpo: 'Você não divide mais este gasto' };
+    return aviso(r, 'mudou', eu, nome);
+  }
+  // O sininho: o que os outros lançaram com essa pessoa, do mais novo para o mais antigo. O número do lançamento guarda a hora em que ele nasceu.
+  function sininho(regs, eu, nome, quantos = 40) {
+    const l = []; for (const r of regs) {
+      if (r.por === eu || (r.t !== 'gasto' && r.t !== 'acerto')) continue; const n = r.id.length > 15 ? parseInt(r.id.slice(9), 36) : 0, velho = n > 1.7e12 && n < 4e12 && r.u - n > 600000;
+      if (r.x && !velho) continue; const a = aviso(r, r.x ? 'apagou' : velho ? 'mudou' : 'novo', eu, nome); if (a) l.push({ ...a, id: r.id, u: r.u, x: !!r.x, t: r.t });
+    }
+    return l.sort((a, b) => b.u - a.u).slice(0, quantos);
+  }
+
   const plano = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const api = { soma, lerValor, brl, numero, repartir, dividir, fechar, saldos, simplificar, abertas, diretas, limpar, receber, categoria, plano };
+  const api = { soma, lerValor, brl, numero, repartir, dividir, fechar, saldos, simplificar, abertas, diretas, limpar, receber, categoria, plano, aviso, mudanca, sininho };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.Conta = api;
 })(typeof self !== 'undefined' ? self : this);

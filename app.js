@@ -39,6 +39,17 @@ const souEu = () => { const p = regs.get(eu); return p && !p.x ? p.id : ''; };
 function usados() { const s = new Set(); for (const g of doTipo('gasto')) { const f = C.fechar(g); for (const p in g.pagou) s.add(p); for (const p in f.partes || {}) s.add(p); } for (const a of doTipo('acerto')) { s.add(a.de); s.add(a.para); } return s; }
 const saldos = () => C.saldos(doTipo('gasto'), doTipo('acerto'), pessoas().map((p) => p.id));
 
+// ---------- sininho ----------
+// O que os outros lançaram com esta pessoa. Sai dos próprios lançamentos: não pede permissão nem guarda nada no banco.
+const SINO = '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 8h-17C3.5 16 6 15 6 9zM10 20.5a2.2 2.2 0 0 0 4 0"/>';
+let vistosSino = {}, donoSino = ''; const GAVETASINO = () => 'contas-visto:' + codigo + ':' + eu;
+function novidades() {
+  const m = souEu(); if (!m) return []; if (donoSino !== m) { donoSino = m; vistosSino = (!PREVIA && disco((l) => JSON.parse(l.getItem(GAVETASINO()) || '{}'))) || {}; }
+  return C.sininho(regs.values(), m, nome).map((n) => ({ ...n, nova: vistosSino[n.id] !== n.u }));
+}
+function vistas(l) { vistosSino = Object.fromEntries(l.map((n) => [n.id, n.u])); if (!PREVIA) disco((d) => d.setItem(GAVETASINO(), JSON.stringify(vistosSino))); }
+const quando = (u) => { const m = Math.floor((Date.now() - u) / 60000); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.floor(m / 60)} h` : diaTxt(hoje(new Date(u))); };
+
 function exemplo() {
   const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return hoje(x); };
   const g = (id, dias, desc, total, por, pagou, modo, div) => ({ id: 'ex' + id, tid: TID, t: 'gasto', u: 1000 + id, por, desc, cat: C.categoria(desc), data: d(dias), total, pagou, modo, div });
@@ -110,7 +121,7 @@ async function sincronizar() {
     umPorVez = false; salvoAs = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   } catch (e) { if (!codigoRuim) semRede = e.message === 'rede' ? 'rede' : 'servidor'; }
   rodando = false; if (mudou || trocados.length) guardar();
-  if (mudou || antes !== estado()) { desenhar(); if (tipoFolha === 'quem' && !$('q-nome')?.value && !$('q-gente')?.value) telaQuem(); } else pintaEstado();
+  if (mudou || antes !== estado()) { desenhar(); if (tipoFolha === 'quem' && !$('q-nome')?.value && !$('q-gente')?.value) telaQuem(); else if (tipoFolha === 'sino' && novidades().some((n) => n.nova)) telaSino(); } else pintaEstado();
   if (conectou && !souEu() && euAntes && regs.get(euAntes) && !regs.get(euAntes).x) { eu = euAntes; guardar(); desenhar(); }
   if (conectou && !souEu() && !F.open && !codigoRuim) telaQuem();
   if (trocados.length) avisar(`Alguém mudou "${trocados[0].desc || trocados[0].nome || 'um pagamento'}" depois de você. Ficou a versão mais nova.`);
@@ -137,10 +148,10 @@ const marca = (r) => (recusados.has(r.id) ? ' · não foi aceito' : pend.has(r.i
 // ---------- telas ----------
 const NAV = [['gastos', 'Gastos', '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6"/>'], 0, ['saldos', 'Saldos', ACERTO]];
 function desenhar() {
-  const m = souEu(), s = saldos(), v = m ? s[m] || 0 : 0; let tot = 0, minha = 0;
+  const m = souEu(), s = saldos(), v = m ? s[m] || 0 : 0, sino = novidades().filter((n) => n.nova).length; let tot = 0, minha = 0;
   for (const g of doTipo('gasto')) { const f = C.fechar(g); if (!f.erro) { tot += f.base; minha += f.partes[m] || 0; } }
   $('faixa').innerHTML = `<svg class="arte" viewBox="0 0 400 112" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle cx="322" cy="52" r="30" fill="#ffd166"/><path d="M0 112V96l70-22 60 20 70-30 74 34 58-26 68 28v12z" fill="#d9442f"/><path d="M0 112v-8c60-12 110 6 200-2s140-8 200 0v10z" fill="#20123a"/></svg>
-  <div class="w"><div class="topo"><b>${TITULO}</b>${codigo || PREVIA ? `<button data-a="turma">${m ? esc(nome(m)) : 'Entrar'} ▾</button>` : ''}</div>
+  <div class="w"><div class="topo"><b>${TITULO}</b>${codigo || PREVIA ? `${m ? `<button class="sino" data-a="sino" aria-label="Notificações${sino ? `, ${qtos(sino, 'nova', 'novas')}` : ''}">${svg(SINO)}${sino ? `<b>${sino > 9 ? '9+' : sino}</b>` : ''}</button>` : ''}<button data-a="turma">${m ? esc(nome(m)) : 'Entrar'} ▾</button>` : ''}</div>
   <h1>${C.brl(m ? Math.abs(v) : tot)}</h1><p>${m ? (v > 0 ? 'você tem a receber' : v < 0 ? 'você tem a pagar' : 'você está em dia') : 'gastos até agora'}</p>${m ? `<p class="mini">Você já gastou ${C.brl(minha)}. A turma, ${C.brl(tot)}.</p>` : ''}</div>`;
   const av = avisoEstado(); $('ex').innerHTML = av ? `<div class="avis" role="status"><div class="w"><p>${av}</p></div></div>` : '';
   if (!PREVIA && (!codigo || codigoRuim)) { $('nav').hidden = true; $('tela').innerHTML = `<h2>${codigoRuim ? 'Este código não abriu nenhuma viagem' : 'Abra pelo link do grupo'}</h2><p class="s">Toque no link que chegou no grupo da turma, ou digite aqui o código da viagem.</p><label class="r" for="cod">Código da viagem</label><input id="cod" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="bt" data-a="usarcodigo">Abrir</button>`; return; }
@@ -265,6 +276,10 @@ function telaTurma() {
 function telaPessoa(p) {
   folha('pessoa', p ? 'Editar pessoa' : 'Adicionar pessoa', `<label class="r" for="p-nome">Nome</label><input id="p-nome" maxlength="40" autocomplete="off" value="${esc(p?.nome || '')}"><label class="r" for="p-pix">Chave Pix, se quiser</label><input id="p-pix" maxlength="80" autocomplete="off" value="${esc(p?.pix || '')}"><p class="s" style="margin-top:6px">A turma toda vê a chave.</p><p class="erro" id="p-erro" role="status"></p><button class="bt" data-a="salvapessoa" data-p="${p?.id || ''}">Salvar</button>${p ? `<button class="bt b2 ap" data-a="tirapessoa" data-p="${p.id}">Tirar da viagem</button>` : ''}`);
 }
+function telaSino() {
+  const l = novidades(); folha('sino', 'Notificações', l.length ? l.map((n) => { const d = `<span class="ic">${svg(n.t === 'acerto' ? ACERTO : (CAT[regs.get(n.id).cat] || CAT.outros)[1])}</span><span class="c"><b>${esc(n.titulo)}</b><small>${esc(n.corpo)} · ${quando(n.u)}</small></span>${n.nova ? '<i class="nova" aria-label="Nova"></i>' : ''}`; return n.x ? `<div class="lin">${d}</div>` : `<button class="lin" data-a="${n.t === 'acerto' ? 'veracerto' : 'ver'}" data-id="${n.id}">${d}</button>`; }).join('') : '<p class="vazio">Nada por aqui ainda. Quando alguém dividir um gasto com você, aparece aqui.</p>');
+  if (l.some((n) => n.nova)) { vistas(l); desenhar(); }
+}
 // Conferência: as dívidas uma a uma, e todos os lançamentos com a parte de cada pessoa. Só leitura.
 const porDia = (a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : b.u - a.u), deu = (r) => Object.keys(r.pagou).map(nome).join(' e ');
 function telaDiretas() {
@@ -327,7 +342,7 @@ const A = {
   apagar: (d) => { const a = { ...regs.get(d.id) }; fechar(); gravar({ ...a, x: 1 }); avisar('Apagado', () => gravar(a)); },
   acertar: (d) => telaAcerto({ de: d.de, para: d.para, v: +d.v }), veracerto: (d) => telaAcerto(regs.get(d.id)),
   salvaacerto: (d) => { const de = $('a-de').value, para = $('a-para').value, v = C.lerValor($('a-v').value); if (de === para || !v) { $('a-erro').textContent = v ? 'Escolha duas pessoas diferentes.' : 'Digite o valor.'; return; } const data = regs.get(d.id)?.data || hoje(); fechar(); dizSalvo(gravar({ id: d.id || novoId(), t: 'acerto', de, para, v, data }), 'Pagamento anotado'); },
-  semsimplificar: telaDiretas, extrato: telaExtrato,
+  sino: telaSino, semsimplificar: telaDiretas, extrato: telaExtrato,
   copiapix: (d) => copiar(regs.get(d.p).pix, 'Pix de ' + nome(d.p) + ' copiado'), copiaresumo: () => copiar(resumoTxt(), 'Resumo copiado. Cole no grupo.'),
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b.dataset); else if (e.target === F && tipoFolha !== 'gasto') fechar(); });
