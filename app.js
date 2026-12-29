@@ -25,6 +25,7 @@ const ACERTO = '<path d="M4 8h14l-4-4M20 16H6l4 4"/>';
 
 // ---------- dados ----------
 const PREVIA = !!self.claude || document.documentElement.hasAttribute('data-previa'); // dentro do Claude a página não alcança o banco: vira só uma prévia
+const PONTO = PREVIA ? '' : /^#p=([a-z0-9]{20,40})$/i.exec(location.hash)?.[1].toLowerCase() || ''; // link da localização de uma pessoa: não abre viagem nenhuma
 let regs = new Map(), pend = new Map(), eu = '', seq = 0, codigo = '';
 let aba = 'gastos', busca = '', rasc = null, tipoFolha = '';
 let euAntes = ''; // quem era a pessoa neste celular, quando a turma troca de link
@@ -75,6 +76,7 @@ function abrirGavetas() {
   disco((l) => { for (let i = 0; i < l.length; i++) { const k = l.key(i); if (!k.startsWith(GAVETA())) continue; let r = null; try { r = C.limpar(JSON.parse(l.getItem(k))); } catch { /* gaveta estragada */ } if (r && !(pend.get(r.id)?.u >= r.u)) { pend.set(r.id, r); regs.set(r.id, r); } } });
 }
 function carregar() {
+  if (PONTO) return;
   const limpo = (s) => (/^[a-z0-9-]{8,60}$/.test(s || '') ? s : ''); let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch { /* endereço torto */ }
   const ultimo = limpo(disco((l) => l.getItem('contas-viagem'))); codigo = limpo(h.trim().toLowerCase()) || ultimo; if (!codigo) return;
   if (ultimo && ultimo !== codigo) euAntes = disco((l) => JSON.parse(l.getItem('contas-viagem:' + ultimo) || 'null'))?.eu || '';
@@ -148,6 +150,10 @@ const marca = (r) => (recusados.has(r.id) ? ' · não foi aceito' : pend.has(r.i
 // ---------- telas ----------
 const NAV = [['gastos', 'Gastos', '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6"/>'], 0, ['saldos', 'Saldos', ACERTO]];
 function desenhar() {
+  if (PONTO) {
+    $('faixa').innerHTML = `<div class="w" style="padding-bottom:14px"><div class="topo"><b>${TITULO}</b></div></div>`; $('nav').hidden = true;
+    $('tela').innerHTML = `<h2>Localização pelo link</h2><p class="s">Alguém te mandou onde está.</p><button class="bt" data-a="onde">Abrir a seta</button>${disco((l) => l.getItem('contas-viagem')) ? '<button class="bt b2" data-a="contas">Ir para as contas</button>' : ''}`; return;
+  }
   const m = souEu(), s = saldos(), v = m ? s[m] || 0 : 0, sino = novidades().filter((n) => n.nova).length; let tot = 0, minha = 0;
   for (const g of doTipo('gasto')) { const f = C.fechar(g); if (!f.erro) { tot += f.base; minha += f.partes[m] || 0; } }
   $('faixa').innerHTML = `<svg class="arte" viewBox="0 0 400 112" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle cx="322" cy="52" r="30" fill="#ffd166"/><path d="M0 112V96l70-22 60 20 70-30 74 34 58-26 68 28v12z" fill="#d9442f"/><path d="M0 112v-8c60-12 110 6 200-2s140-8 200 0v10z" fill="#20123a"/></svg>
@@ -308,7 +314,7 @@ const abrirNovo = (r) => { rasc = r; telaGasto(); };
 // ---------- onde está a turma ----------
 // O mapa mora em onde.js, que só carrega quando alguém toca no sol da capa (ou já estava aparecendo no mapa). Se falhar, as contas seguem iguais.
 const ALFINETE = '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM12 7.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z"/>';
-self.Cabao = { servidor: SERVIDOR, codigo: () => codigo, souEu, nome, tem: (p) => regs.get(p)?.t === 'pessoa' && !regs.get(p).x, rosto: (p) => rosto(regs.get(p)), esc, svg, folha, desenhar };
+self.Cabao = { servidor: SERVIDOR, codigo: () => codigo, souEu, nome, tem: (p) => regs.get(p)?.t === 'pessoa' && !regs.get(p).x, rosto: (p) => rosto(regs.get(p)), rostoDe: rosto, ponto: PONTO, esc, svg, folha, desenhar };
 let pegando = false;
 function abrirOnde(mostra) {
   if (self.Onde) { if (mostra) self.Onde.abrir(); return; } if (pegando) return; pegando = true; const s = document.createElement('script'); s.src = 'onde.js';
@@ -352,7 +358,7 @@ const A = {
   apagar: (d) => { const a = { ...regs.get(d.id) }; fechar(); gravar({ ...a, x: 1 }); avisar('Apagado', () => gravar(a)); },
   acertar: (d) => telaAcerto({ de: d.de, para: d.para, v: +d.v }), veracerto: (d) => telaAcerto(regs.get(d.id)),
   salvaacerto: (d) => { const de = $('a-de').value, para = $('a-para').value, v = C.lerValor($('a-v').value); if (de === para || !v) { $('a-erro').textContent = v ? 'Escolha duas pessoas diferentes.' : 'Digite o valor.'; return; } const data = regs.get(d.id)?.data || hoje(); fechar(); dizSalvo(gravar({ id: d.id || novoId(), t: 'acerto', de, para, v, data }), 'Pagamento anotado'); },
-  onde: () => abrirOnde(true), sino: telaSino, semsimplificar: telaDiretas, extrato: telaExtrato,
+  onde: () => abrirOnde(true), contas: () => { location.hash = disco((l) => l.getItem('contas-viagem')) || ''; }, sino: telaSino, semsimplificar: telaDiretas, extrato: telaExtrato,
   copiapix: (d) => copiar(regs.get(d.p).pix, 'Pix de ' + nome(d.p) + ' copiado'), copiaresumo: () => copiar(resumoTxt(), 'Resumo copiado. Cole no grupo.'),
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b.dataset); else if (e.target === F && tipoFolha !== 'gasto') fechar(); });
@@ -372,7 +378,7 @@ if (!PREVIA && 'serviceWorker' in navigator) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reg?.update().catch(() => {}); }); F.addEventListener('close', () => setTimeout(trocaJa, 300));
 }
 if (PREVIA) { C.receber(regs, exemplo(), pend); eu = 'exv'; conectou = true; } else carregar();
-desenhar();
+desenhar(); if (PONTO) abrirOnde(true);
 if (!PREVIA && codigo) {
   sincronizar(); setInterval(() => { if (!document.hidden) sincronizar(); }, DE_QUANTO_EM_QUANTO);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); }); addEventListener('online', () => sincronizar()); addEventListener('offline', () => { semRede = 'rede'; desenhar(); });
