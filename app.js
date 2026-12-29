@@ -15,6 +15,7 @@ const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const CAT = {
   comida: ['Comida', '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21v-7M17 14c-3 0-3-11 0-11z"/>'],
   bebida: ['Bebida', '<path d="M5 4h14l-7 9zM12 13v7M8 20h8"/>'],
+  comebebe: ['Comida e bebida', '<path d="M6 3v18M3 3v5a3 3 0 0 0 6 0V3M12 6h9l-4.5 6zM16.5 12v8M13.5 20h6"/>'],
   mercado: ['Mercado', '<path d="M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6"/>'],
   hospedagem: ['Hospedagem', '<path d="M3 5v14M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6M7 11h.01"/>'],
   transporte: ['Transporte', '<path d="M4 16v-4l2-6h12l2 6v4zM4 12h16M7 16v3M17 16v3"/>'],
@@ -166,7 +167,7 @@ function desenhar() {
   if (aba === 'gastos' && document.activeElement?.id === 'busca') return listar();
   $('tela').innerHTML = TELAS[aba](); if (aba === 'gastos') listar();
 }
-const barras = (o, r) => { const mx = Math.max(1, ...Object.values(o)); return Object.entries(o).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="barra"><span>${esc(r(k))}</span><div class="tr u"><i style="width:${(v / mx) * 100}%"></i></div><b>${C.brl(v)}</b></div>`).join(''); };
+const barras = (o, r, cl = '') => { const mx = Math.max(1, ...Object.values(o)); return Object.entries(o).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="barra${cl}"><span>${esc(r(k))}</span><div class="tr u"><i style="width:${(v / mx) * 100}%"></i></div><b>${C.brl(v)}</b></div>`).join(''); };
 const TELAS = {
   gastos: () => `${doTipo('gasto').length > 8 || busca ? `<input id="busca" type="search" value="${esc(busca)}" aria-label="Buscar gasto" placeholder="Buscar gasto" style="margin-top:16px">` : ''}<div id="lista"></div><p class="s" id="estado" style="margin-top:16px;text-align:center"></p>`,
   saldos() {
@@ -176,7 +177,7 @@ const TELAS = {
     return `<h2>Quem paga quem</h2>` + (t.length ? '<p class="s">Conta simplificada, com menos pagamentos.</p>' + t.sort((a, b) => (b.de === m) - (a.de === m) || (b.para === m) - (a.para === m)).map((x) => `<div class="paga"><p><b>${esc(nome(x.de))}</b> paga <b>${C.brl(x.v)}</b> para <b>${esc(nome(x.para))}</b></p><div><button class="bt p" data-a="acertar" data-de="${x.de}" data-para="${x.para}" data-v="${x.v}">Marcar como pago</button>${regs.get(x.para)?.pix ? `<button class="bt b2 p" data-a="copiapix" data-p="${x.para}">Copiar Pix</button>` : ''}</div></div>`).join('') : '<p class="s">Tudo acertado, ninguém deve nada.</p>')
       + '<div class="dois" style="margin-top:14px"><button class="bt b2" data-a="semsimplificar">Sem simplificar</button><button class="bt b2" data-a="extrato">Ver extrato</button></div>'
       + `<h2>Saldo de cada um</h2>` + ids.map((p) => `<div class="barra"><span>${esc(nome(p))}</span><div class="tr">${s[p] ? `<i ${s[p] < 0 ? 'class="n"' : ''} style="width:${Math.max(1.5, (Math.abs(s[p]) / mx) * 50)}%"></i>` : ''}</div><b class="${s[p] > 0 ? 'pos' : s[p] < 0 ? 'neg' : ''}">${s[p] > 0 ? '+' : s[p] < 0 ? '−' : ''}${C.brl(Math.abs(s[p]))}</b></div>`).join('')
-      + '<h2>Quanto cada um gastou</h2>' + barras(cota, nome) + '<h2>Para onde foi</h2>' + barras(cat, (k) => CAT[k][0]) + '<button class="bt b2" data-a="copiaresumo" style="margin-top:22px">Copiar resumo para o WhatsApp</button>';
+      + '<h2>Quanto cada um gastou</h2>' + barras(cota, nome) + '<h2>Para onde foi</h2>' + barras(cat, (k) => CAT[k][0], ' cat') + '<button class="bt b2" data-a="copiaresumo" style="margin-top:22px">Copiar resumo para o WhatsApp</button>';
   },
 };
 function listar() {

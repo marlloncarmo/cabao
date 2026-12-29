@@ -177,7 +177,9 @@
   }
 
   const DICAS = [['bebida', /\b(bar\b|barzinho|cervej|chop|drink|bebida|caipi|vinho|gelo|agua|refri|balada)/], ['mercado', /\b(mercad|supermerc|padaria|hortifruti|carne|churrasc|compras)/], ['hospedagem', /\b(hotel|pousada|airbnb|casa|aluguel|hosped|diaria|chale|hostel)/], ['transporte', /\b(uber|99|taxi|gasolina|combust|pedagio|estaciona|onibus|passagem|aviao|voo|carro|barca|balsa|alcool)/], ['passeio', /\b(passeio|ingresso|entrada|show|parque|trilha|museu|mergulho|barco|tour|festa)/], ['comida', /\b(almoco|janta|jantar|cafe|lanche|pizza|hamburg|restaurante|comida|sorvete|acai|ifood|pastel|marmita|peixe)/]];
-  const categoria = (desc) => (DICAS.find(([, r]) => r.test(plano(desc))) || ['outros'])[0];
+  // Comida e bebida na mesma descrição ("almoço e cerveja") já marca as duas juntas.
+  const PETISCO = /\b(churrasc|carne|petisc|porcao|porcoes|tira.?gosto)/;
+  const categoria = (desc) => { const d = plano(desc), l = DICAS.filter(([, r]) => r.test(d)).map(([k]) => k); return /\bcomes e bebes\b/.test(d) || (l.includes('bebida') && (l.includes('comida') || PETISCO.test(d))) ? 'comebebe' : l[0] || 'outros'; };
 
   // ---- notificações: o texto do sininho e do aviso no celular é o mesmo ----
   const parteDe = (r, p) => { const f = r && !r.x && r.t === 'gasto' ? fechar(r) : { erro: 1 }; return f.erro ? [0, 0] : [f.partes[p] || 0, f.pagou[p] || 0]; };
