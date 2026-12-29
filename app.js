@@ -152,7 +152,7 @@ function desenhar() {
   for (const g of doTipo('gasto')) { const f = C.fechar(g); if (!f.erro) { tot += f.base; minha += f.partes[m] || 0; } }
   $('faixa').innerHTML = `<svg class="arte" viewBox="0 0 400 112" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle cx="322" cy="52" r="30" fill="#ffd166"/><path d="M0 112V96l70-22 60 20 70-30 74 34 58-26 68 28v12z" fill="#d9442f"/><path d="M0 112v-8c60-12 110 6 200-2s140-8 200 0v10z" fill="#20123a"/></svg>
   <div class="w"><div class="topo"><b>${TITULO}</b>${codigo || PREVIA ? `${m ? `<button class="sino" data-a="sino" aria-label="Notificações${sino ? `, ${qtos(sino, 'nova', 'novas')}` : ''}">${svg(SINO)}${sino ? `<b>${sino > 9 ? '9+' : sino}</b>` : ''}</button>` : ''}<button data-a="turma">${m ? esc(nome(m)) : 'Entrar'} ▾</button>` : ''}</div>
-  <h1>${C.brl(m ? Math.abs(v) : tot)}</h1><p>${m ? (v > 0 ? 'você tem a receber' : v < 0 ? 'você tem a pagar' : 'você está em dia') : 'gastos até agora'}</p>${m ? `<p class="mini">Você já gastou ${C.brl(minha)}. A turma, ${C.brl(tot)}.</p>` : ''}</div>`;
+  <h1>${C.brl(m ? Math.abs(v) : tot)}</h1><p>${m ? (v > 0 ? 'você tem a receber' : v < 0 ? 'você tem a pagar' : 'você está em dia') : 'gastos até agora'}</p>${m ? `<p class="mini">Você já gastou ${C.brl(minha)}. A turma, ${C.brl(tot)}.</p>` : ''}${m && !PREVIA ? `<button class="sol" data-a="onde" aria-label="Onde está a turma${self.Onde?.ligado() ? ', você está no mapa' : ''}">${svg(ALFINETE)}${self.Onde?.ligado() ? '<i></i>' : ''}</button>` : ''}</div>`;
   const av = avisoEstado(); $('ex').innerHTML = av ? `<div class="avis" role="status"><div class="w"><p>${av}</p></div></div>` : '';
   if (!PREVIA && (!codigo || codigoRuim)) { $('nav').hidden = true; $('tela').innerHTML = `<h2>${codigoRuim ? 'Este código não abriu nenhuma viagem' : 'Abra pelo link do grupo'}</h2><p class="s">Toque no link que chegou no grupo da turma, ou digite aqui o código da viagem.</p><label class="r" for="cod">Código da viagem</label><input id="cod" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="bt" data-a="usarcodigo">Abrir</button>`; return; }
   $('nav').hidden = false;
@@ -305,6 +305,16 @@ function resumoTxt() {
 }
 const abrirNovo = (r) => { rasc = r; telaGasto(); };
 
+// ---------- onde está a turma ----------
+// O mapa mora em onde.js, que só carrega quando alguém toca no sol da capa (ou já estava aparecendo no mapa). Se falhar, as contas seguem iguais.
+const ALFINETE = '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM12 7.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z"/>';
+self.Cabao = { servidor: SERVIDOR, codigo: () => codigo, souEu, nome, tem: (p) => regs.get(p)?.t === 'pessoa' && !regs.get(p).x, rosto: (p) => rosto(regs.get(p)), esc, svg, folha, desenhar };
+let pegando = false;
+function abrirOnde(mostra) {
+  if (self.Onde) { if (mostra) self.Onde.abrir(); return; } if (pegando) return; pegando = true; const s = document.createElement('script'); s.src = 'onde.js';
+  s.onload = () => { pegando = false; if (mostra && !F.open) self.Onde?.abrir(); }; s.onerror = () => { pegando = false; s.remove(); if (mostra) avisar('Não consegui abrir o mapa agora. Tente de novo com internet.'); }; document.head.append(s);
+}
+
 // ---------- toques ----------
 const A = {
   aba: (d) => { aba = d.v; desenhar(); scrollTo(0, 0); }, fechar: () => { fechar(); }, turma: telaTurma, quem: telaQuem,
@@ -342,7 +352,7 @@ const A = {
   apagar: (d) => { const a = { ...regs.get(d.id) }; fechar(); gravar({ ...a, x: 1 }); avisar('Apagado', () => gravar(a)); },
   acertar: (d) => telaAcerto({ de: d.de, para: d.para, v: +d.v }), veracerto: (d) => telaAcerto(regs.get(d.id)),
   salvaacerto: (d) => { const de = $('a-de').value, para = $('a-para').value, v = C.lerValor($('a-v').value); if (de === para || !v) { $('a-erro').textContent = v ? 'Escolha duas pessoas diferentes.' : 'Digite o valor.'; return; } const data = regs.get(d.id)?.data || hoje(); fechar(); dizSalvo(gravar({ id: d.id || novoId(), t: 'acerto', de, para, v, data }), 'Pagamento anotado'); },
-  sino: telaSino, semsimplificar: telaDiretas, extrato: telaExtrato,
+  onde: () => abrirOnde(true), sino: telaSino, semsimplificar: telaDiretas, extrato: telaExtrato,
   copiapix: (d) => copiar(regs.get(d.p).pix, 'Pix de ' + nome(d.p) + ' copiado'), copiaresumo: () => copiar(resumoTxt(), 'Resumo copiado. Cole no grupo.'),
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b.dataset); else if (e.target === F && tipoFolha !== 'gasto') fechar(); });
@@ -366,5 +376,6 @@ desenhar();
 if (!PREVIA && codigo) {
   sincronizar(); setInterval(() => { if (!document.hidden) sincronizar(); }, DE_QUANTO_EM_QUANTO);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); }); addEventListener('online', () => sincronizar()); addEventListener('offline', () => { semRede = 'rede'; desenhar(); });
+  if (disco((l) => l.getItem('cabao-onde'))) setTimeout(() => abrirOnde(false), 2500);
 }
 }

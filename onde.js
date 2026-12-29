@@ -198,7 +198,7 @@ function lista() {
     : m ? `<p class="s">Você está no mapa, na posição de ${idade(segundos(m))}, até ${ate}.</p><div class="dois"><button class="bt b2" data-o="parar">Sair do mapa</button><button class="bt" data-o="mostrar">Atualizar</button></div>`
     : '<button class="bt" data-o="mostrar">Mostrar onde estou</button><p class="s">Quem tem o link da turma vê você no mapa. Some sozinho em 4 horas, ou quando você parar.</p>');
   const l = outros().map((g) => ({ ...g, na: casa && dist(casa, g) < Math.max(40, Math.min(80, g.m)), d: eu ? dist(eu, g) : null })).sort((a, b) => (a.d ?? 0) - (b.d ?? 0) || K.nome(a.p).localeCompare(K.nome(b.p), 'pt-BR'));
-  const linha = (p, ic, b, s, d) => `<button class="lin" data-o="ir" data-p="${esc(p)}">${ic}<span class="c"><b>${esc(b)}</b><small>${esc(s)}</small></span><span class="d">${d == null ? '<span class="tx">Seta</span>' : `<b>${metros(d)}</b>`}</span></button>`;
+  const linha = (p, ic, b, s, d) => `<button class="lin" data-o="ir" data-p="${esc(p)}">${ic}<span class="c"><b>${esc(b)}</b><small>${esc(s)}</small></span><span class="d">${d == null ? '<span class="tx">Seta</span>' : `<b>${d < 15 ? 'aqui' : metros(d)}</b>`}</span></button>`;
   poe('o-lista', (casa ? linha('casa', `<span class="o-icasa">${svg(D_CASA)}</span>`, 'Casa', 'Toque para seguir a seta até lá', eu && dist(eu, casa)) : '')
     + l.map((g) => linha(g.p, K.rosto(g.p), K.nome(g.p), `${g.na ? 'na casa, ' : ''}visto ${idade(segundos(g))}${g.m > 150 ? `, posição aproximada em ${metros(g.m)}` : ''}`, g.d)).join('')
     + (l.length ? '' : `<p class="s" style="padding:14px 0">${chegou ? 'Ninguém mais está no mapa agora. Cada um aparece só se tocar em Mostrar onde estou.' : falha ? '' : 'Procurando a turma…'}</p>`));
